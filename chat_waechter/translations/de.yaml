@@ -1,0 +1,25 @@
+configuration:
+  anthropic_api_key:
+    name: Claude-API-Schlüssel
+    description: Dein Schlüssel von console.anthropic.com (beginnt mit sk-ant-).
+  benachrichtigung:
+    name: Benachrichtigungsdienst
+    description: Wohin die Warnungen gehen, z. B. notify.mobile_app_mein_iphone.
+  kind_name:
+    name: Name des Kindes
+    description: So heißt das Kind in den Analysen und Warnungen.
+  modell:
+    name: KI-Modell
+    description: Claude-Modell für die Analyse. Haiku ist günstig und reicht aus.
+  taegliche_analyse:
+    name: Uhrzeit der täglichen Analyse
+    description: Zu dieser Uhrzeit werden alle Chats des Tages gründlich geprüft (HH:MM).
+  mindest_risiko:
+    name: Warnen ab Risiko
+    description: Ab dieser Stufe bekommst du eine Push-Nachricht.
+  speicherdauer_stunden:
+    name: Speicherdauer der Nachrichten (Stunden)
+    description: Danach werden Nachrichten gelöscht. Warnungen bleiben erhalten.
+  eigene_stichwoerter:
+    name: Eigene Stichwörter
+    description: Zusätzliche Wörter oder Namen, bei denen sofort geprüft wird.

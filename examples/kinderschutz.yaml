@@ -1,0 +1,137 @@
+# Beispiel: Standort, Ankunft und SOS-Knopf für dein Kind
+# Ablage: /config/packages/kinderschutz.yaml
+#
+# Vor dem Einsatz prüfen:
+#   device_tracker.iphone_kind       -> Gerät deines Kindes in der Home-Assistant-App
+#   notify.mobile_app_iphone_kind    -> Benachrichtigungsdienst vom iPhone deines Kindes
+#   notify.mobile_app_dein_iphone    -> dein Benachrichtigungsdienst
+#   zone.schule                      -> Zone der Schule (unter Einstellungen > Bereiche > Zonen anlegen)
+#
+# Alle Namen per Suchen und Ersetzen anpassen.
+
+script:
+  sos_kind:
+    alias: SOS Kind
+    icon: mdi:alarm-light
+    mode: single
+    sequence:
+      # 1. Sofort Alarm mit dem letzten bekannten Standort
+      - variables:
+          lat: "{{ state_attr('device_tracker.iphone_kind', 'latitude') }}"
+          lon: "{{ state_attr('device_tracker.iphone_kind', 'longitude') }}"
+          karte: "https://maps.apple.com/?q=SOS&ll={{ lat }},{{ lon }}"
+          ort: >-
+            {% set s = states('device_tracker.iphone_kind') %}
+            {{ 'Zuhause' if s == 'home' else ('unterwegs' if s == 'not_home' else s) }}
+      - action: notify.mobile_app_dein_iphone
+        data:
+          title: "🆘 SOS vom Kind"
+          message: >-
+            Dein Kind braucht Hilfe! Letzter Standort: {{ ort }}
+            (Stand {{ relative_time(states.device_tracker.iphone_kind.last_updated) }}).
+            Aktueller Standort folgt.
+          data:
+            push:
+              interruption-level: critical
+              sound:
+                name: default
+                critical: 1
+                volume: 1.0
+            url: "{{ karte }}"
+            actions:
+              - action: URI
+                title: Karte öffnen
+                uri: "{{ karte }}"
+
+      # 2. Frischen Standort vom iPhone des Kindes anfordern
+      - action: notify.mobile_app_iphone_kind
+        continue_on_error: true
+        data:
+          message: request_location_update
+      - wait_for_trigger:
+          - trigger: state
+            entity_id: device_tracker.iphone_kind
+            attribute: latitude
+        timeout: "00:00:45"
+        continue_on_timeout: true
+
+      # 3. Aktuellen Standort nachschicken
+      - variables:
+          lat2: "{{ state_attr('device_tracker.iphone_kind', 'latitude') }}"
+          lon2: "{{ state_attr('device_tracker.iphone_kind', 'longitude') }}"
+          genau: "{{ state_attr('device_tracker.iphone_kind', 'gps_accuracy') | int(0) }}"
+          karte2: "https://maps.apple.com/?q=SOS&ll={{ lat2 }},{{ lon2 }}"
+      - action: notify.mobile_app_dein_iphone
+        data:
+          title: "📍 SOS Kind: Standort"
+          message: >-
+            {{ 'Aktueller Standort' if wait.trigger else 'Kein neuer Standort, letzter bekannter' }}
+            (Genauigkeit ca. {{ genau }} m). Tippen zum Öffnen der Karte.
+          data:
+            push:
+              interruption-level: time-sensitive
+            url: "{{ karte2 }}"
+            actions:
+              - action: URI
+                title: Karte öffnen
+                uri: "{{ karte2 }}"
+
+automation:
+  - id: kinderschutz_ankunft_schule
+    alias: "Kinderschutz: Dein Kind in der Schule angekommen"
+    triggers:
+      - trigger: zone
+        entity_id: device_tracker.iphone_kind
+        zone: zone.schule
+        event: enter
+    actions:
+      - action: notify.mobile_app_dein_iphone
+        data:
+          title: "🏫 Dein Kind ist in der Schule"
+          message: "Angekommen um {{ now().strftime('%H:%M') }} Uhr."
+          data:
+            group: kinderschutz-standort
+
+  - id: kinderschutz_schule_verlassen
+    alias: "Kinderschutz: Dein Kind hat die Schule verlassen"
+    triggers:
+      - trigger: zone
+        entity_id: device_tracker.iphone_kind
+        zone: zone.schule
+        event: leave
+    actions:
+      - action: notify.mobile_app_dein_iphone
+        data:
+          title: "🚶 Dein Kind hat die Schule verlassen"
+          message: "Um {{ now().strftime('%H:%M') }} Uhr."
+          data:
+            group: kinderschutz-standort
+
+  - id: kinderschutz_ankunft_zuhause
+    alias: "Kinderschutz: Dein Kind zu Hause angekommen"
+    triggers:
+      - trigger: zone
+        entity_id: device_tracker.iphone_kind
+        zone: zone.home
+        event: enter
+    actions:
+      - action: notify.mobile_app_dein_iphone
+        data:
+          title: "🏠 Dein Kind ist zu Hause"
+          message: "Angekommen um {{ now().strftime('%H:%M') }} Uhr."
+          data:
+            group: kinderschutz-standort
+
+  - id: kinderschutz_chat_waechter_getrennt
+    alias: "Kinderschutz: Chat-Wächter meldet sich nicht"
+    description: Das Add-on meldet sich alle 5 Minuten. Bleibt das 30 Minuten aus, läuft es nicht mehr.
+    triggers:
+      - trigger: template
+        value_template: >-
+          {% set s = states.sensor.chat_waechter_verbindung %}
+          {{ s is not none and now() - s.last_updated > timedelta(minutes=30) }}
+    actions:
+      - action: notify.mobile_app_dein_iphone
+        data:
+          title: "🔴 Chat-Wächter meldet sich nicht"
+          message: "Seit 30 Minuten kein Lebenszeichen vom Add-on. Bitte in Home Assistant nachsehen."

@@ -1,0 +1,35 @@
+name: Chat-Wächter
+version: "1.1.0"
+slug: chat_waechter
+description: Prüft WhatsApp-Chats mit KI auf Risiken und warnt die Eltern
+url: https://github.com/Snake-23/ha-chat-waechter
+arch:
+  - aarch64
+  - amd64
+init: false
+startup: application
+boot: auto
+homeassistant_api: true
+ingress: true
+ingress_port: 8099
+panel_icon: mdi:shield-account
+panel_title: Chat-Wächter
+options:
+  anthropic_api_key: ""
+  benachrichtigung: notify.mobile_app_dein_iphone
+  kind_name: Kind
+  modell: claude-haiku-5-5
+  taegliche_analyse: "20:00"
+  mindest_risiko: mittel
+  speicherdauer_stunden: 24
+  eigene_stichwoerter: []
+schema:
+  anthropic_api_key: password
+  benachrichtigung: str
+  kind_name: str
+  modell: str
+  taegliche_analyse: match(^([01]\d|2[0-3]):[0-5]\d$)
+  mindest_risiko: list(niedrig|mittel|hoch)
+  speicherdauer_stunden: int(6,72)
+  eigene_stichwoerter:
+    - str?
