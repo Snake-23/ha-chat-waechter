@@ -1,7 +1,7 @@
 name: Chat-Wächter
-version: "1.1.0"
+version: "2.0.0"
 slug: chat_waechter
-description: Prüft WhatsApp-Chats mit KI auf Risiken und warnt die Eltern
+description: Prüft WhatsApp-Chats deines Kindes mit KI auf Gefahren und warnt dich per Push
 url: https://github.com/Snake-23/ha-chat-waechter
 arch:
   - aarch64
@@ -15,21 +15,48 @@ ingress_port: 8099
 panel_icon: mdi:shield-account
 panel_title: Chat-Wächter
 options:
-  anthropic_api_key: ""
-  benachrichtigung: notify.mobile_app_dein_iphone
-  kind_name: Kind
-  modell: claude-haiku-5-5
-  taegliche_analyse: "20:00"
+  ki_anbieter: claude
+  api_schluessel: ""
+  modell: ""
+  server_adresse: ""
+  kinder:
+    - name: Kind
+  empfaenger:
+    - notify.mobile_app_dein_iphone
   mindest_risiko: mittel
+  taegliche_analyse: "20:00"
   speicherdauer_stunden: 24
   eigene_stichwoerter: []
+  neue_kontakte_melden: false
+  nachtaktivitaet_melden: false
+  nachtruhe_beginn: "22:00"
+  nachtruhe_ende: "06:00"
+  nacht_schwelle: 15
+  bilder_pruefen: false
+  beweissicherung: false
+  beweise_aufbewahren_tage: 30
 schema:
-  anthropic_api_key: password
-  benachrichtigung: str
-  kind_name: str
-  modell: str
-  taegliche_analyse: match(^([01]\d|2[0-3]):[0-5]\d$)
+  ki_anbieter: list(claude|chatgpt|gemini|eigener_server)
+  api_schluessel: password?
+  modell: str?
+  server_adresse: str?
+  kinder:
+    - name: str
+  empfaenger:
+    - str
   mindest_risiko: list(niedrig|mittel|hoch)
+  taegliche_analyse: match(^([01]\d|2[0-3]):[0-5]\d$)
   speicherdauer_stunden: int(6,72)
   eigene_stichwoerter:
     - str?
+  neue_kontakte_melden: bool
+  nachtaktivitaet_melden: bool
+  nachtruhe_beginn: match(^([01]\d|2[0-3]):[0-5]\d$)
+  nachtruhe_ende: match(^([01]\d|2[0-3]):[0-5]\d$)
+  nacht_schwelle: int(1,500)
+  bilder_pruefen: bool
+  beweissicherung: bool
+  beweise_aufbewahren_tage: int(1,365)
+  anthropic_api_key: password?
+  benachrichtigung: str?
+  kind_name: str?

@@ -1,25 +1,88 @@
 configuration:
-  anthropic_api_key:
-    name: Claude-API-Schlüssel
-    description: Dein Schlüssel von console.anthropic.com (beginnt mit sk-ant-).
-  benachrichtigung:
-    name: Benachrichtigungsdienst
-    description: Wohin die Warnungen gehen, z. B. notify.mobile_app_mein_iphone.
-  kind_name:
-    name: Name des Kindes
-    description: So heißt das Kind in den Analysen und Warnungen.
+  ki_anbieter:
+    name: "🧠 KI-Anbieter"
+    description: >-
+      Welche KI die Chats prüft. claude = Claude von Anthropic (empfohlen, Tagesanalyse zum halben Preis) ·
+      chatgpt = ChatGPT von OpenAI · gemini = Gemini von Google (hat ein kostenloses Kontingent) ·
+      eigener_server = eigene KI im Heimnetz, z. B. Ollama (nichts verlässt dein Zuhause).
+  api_schluessel:
+    name: "🔑 API-Schlüssel"
+    description: >-
+      Schlüssel des gewählten Anbieters. Claude: console.anthropic.com · ChatGPT: platform.openai.com ·
+      Gemini: aistudio.google.com. Beim eigenen Server meist leer lassen.
   modell:
-    name: KI-Modell
-    description: Claude-Modell für die Analyse. Haiku ist günstig und reicht aus.
-  taegliche_analyse:
-    name: Uhrzeit der täglichen Analyse
-    description: Zu dieser Uhrzeit werden alle Chats des Tages gründlich geprüft (HH:MM).
+    name: "KI-Modell (optional)"
+    description: >-
+      Leer lassen für den Standard: claude-haiku-5-5, gpt-5-mini, gemini-flash-latest oder llama3.1:8b.
+      Nur ändern, wenn du ein bestimmtes Modell nutzen willst.
+  server_adresse:
+    name: "Adresse des eigenen Servers"
+    description: >-
+      Nur für eigener_server. OpenAI-kompatible Adresse, z. B. http://192.168.178.50:11434/v1 für Ollama.
+  kinder:
+    name: "🧒 Kinder"
+    description: >-
+      Ein Eintrag pro Kind mit eigenem WhatsApp-Konto. Jedes Kind wird in der Oberfläche einzeln gekoppelt.
+  empfaenger:
+    name: "📲 Empfänger der Warnungen"
+    description: >-
+      Benachrichtigungsdienste der Eltern, einer pro Zeile, z. B. notify.mobile_app_iphone_mama.
+      Zu finden unter Entwicklerwerkzeuge → Aktionen, wenn du „notify.“ eintippst.
   mindest_risiko:
-    name: Warnen ab Risiko
-    description: Ab dieser Stufe bekommst du eine Push-Nachricht.
+    name: "🚦 Warnen ab Stufe"
+    description: >-
+      niedrig = jede Auffälligkeit, auch Kettenbriefe oder ein grober Ton (viele Meldungen) ·
+      mittel = du solltest nachfragen, z. B. Mobbing oder ein Fremder mit vielen Fragen (empfohlen) ·
+      hoch = nur akute Gefahr wie Treffen mit Fremden, Erpressung, sexuelle Annäherung oder Selbstverletzung.
+      Hohe Warnungen klingeln immer, auch bei Stummschaltung. Alle Stufen stehen zusätzlich in der Oberfläche.
+  taegliche_analyse:
+    name: "🌙 Uhrzeit der Tagesanalyse"
+    description: Zu dieser Uhrzeit werden alle Chats des Tages gründlich geprüft (HH:MM).
   speicherdauer_stunden:
-    name: Speicherdauer der Nachrichten (Stunden)
+    name: "🔒 Nachrichten löschen nach (Stunden)"
     description: Danach werden Nachrichten gelöscht. Warnungen bleiben erhalten.
   eigene_stichwoerter:
-    name: Eigene Stichwörter
-    description: Zusätzliche Wörter oder Namen, bei denen sofort geprüft wird.
+    name: "Eigene Stichwörter"
+    description: Zusätzliche Wörter oder Namen, bei denen sofort geprüft wird, z. B. ein bekannter Mobber.
+  neue_kontakte_melden:
+    name: "➕ Extra: Neue Kontakte melden"
+    description: >-
+      Push, wenn eine Nummer zum ersten Mal schreibt, die nicht im Adressbuch des Kindes steht,
+      oder wenn das Kind zu einer neuen Gruppe hinzugefügt wird. In den ersten 48 Stunden nach der Kopplung
+      lernt der Chat-Wächter die bekannten Kontakte und meldet noch nichts. Kostenlos, ohne KI.
+  nachtaktivitaet_melden:
+    name: "➕ Extra: Nachtaktivität melden"
+    description: >-
+      Push, wenn das Kind während der Nachtruhe viele Nachrichten schreibt. Höchstens einmal pro Nacht.
+      Kostenlos, ohne KI.
+  nachtruhe_beginn:
+    name: "Nachtruhe ab"
+    description: Beginn der Nachtruhe (HH:MM).
+  nachtruhe_ende:
+    name: "Nachtruhe bis"
+    description: Ende der Nachtruhe (HH:MM).
+  nacht_schwelle:
+    name: "Nachtaktivität ab Anzahl Nachrichten"
+    description: Ab so vielen selbst geschriebenen Nachrichten in der Nachtruhe kommt eine Meldung.
+  bilder_pruefen:
+    name: "➕ Extra: Bilder prüfen"
+    description: >-
+      Erkennt freizügige und sexuell eindeutige Bilder direkt auf deinem Server. Bilder werden nie gespeichert
+      und nie an eine KI im Internet geschickt. Braucht etwas Rechenleistung (ca. 2 bis 5 Sekunden pro Bild auf einem Raspberry Pi 5).
+  beweissicherung:
+    name: "➕ Extra: Beweissicherung"
+    description: >-
+      Bei hohem Risiko wird der Text des Chats als Auszug gesichert, z. B. für die Polizei oder die Schule.
+      Bilder werden nie gesichert. Ansehen und herunterladen in der Oberfläche.
+  beweise_aufbewahren_tage:
+    name: "Beweise aufbewahren (Tage)"
+    description: Danach werden gesicherte Chatauszüge automatisch gelöscht.
+  anthropic_api_key:
+    name: "Alt: Claude-Schlüssel aus Version 1"
+    description: Wird automatisch als API-Schlüssel übernommen. Kann leer bleiben.
+  benachrichtigung:
+    name: "Alt: Empfänger aus Version 1"
+    description: Wird automatisch als Empfänger übernommen. Kann leer bleiben.
+  kind_name:
+    name: "Alt: Name aus Version 1"
+    description: Wird automatisch als Kind übernommen. Kann leer bleiben.

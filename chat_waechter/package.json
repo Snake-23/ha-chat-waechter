@@ -1,12 +1,15 @@
 {
   "name": "chat-waechter",
-  "version": "1.0.0",
+  "version": "2.0.0",
   "private": true,
   "type": "module",
   "main": "src/index.mjs",
   "engines": { "node": ">=20" },
   "dependencies": {
+    "@tensorflow/tfjs": "^4.22.0",
     "baileys": "7.2.1",
+    "jpeg-js": "^0.4.4",
+    "nsfwjs": "4.4.0",
     "pino": "^9.6.0",
     "qrcode": "^1.5.4"
   }

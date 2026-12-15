@@ -1,15 +1,11 @@
-import { config, RISIKO_STUFE, lokal } from './config.mjs'
-import { puffer, status, warnungen, warnungSpeichern, speichern } from './store.mjs'
+import { config, RISIKO_STUFE, lokal, kiBereit } from './config.mjs'
+import { puffer, status, warnungen, warnungSpeichern, speichern, beweisSpeichern } from './store.mjs'
 import { benachrichtigen, ereignis } from './ha.mjs'
+import { frage, kannBatch, batchStarten, batchErgebnis, anthropicAnfrage } from './ki.mjs'
 
-const API = 'https://api.anthropic.com/v1'
-const HEADER = () => ({
-  'x-api-key': config.anthropic_api_key,
-  'anthropic-version': '2023-06-01',
-  'content-type': 'application/json'
-})
+const kindName = id => config.kinder.find(k => k.id === id)?.name || id
 
-const SYSTEM = () => `Du bist ein Kinderschutz-Assistent. Du prüfst WhatsApp-Chats von ${config.kind_name}, einem Kind bzw. Jugendlichen, und schätzt ein, ob die Eltern eingreifen sollten.
+const SYSTEM = name => `Du bist ein Kinderschutz-Assistent. Du prüfst WhatsApp-Chats von ${name}, einem Kind bzw. Jugendlichen, und schätzt ein, ob die Eltern eingreifen sollten.
 
 Prüfe auf echte Risiken:
 - Grooming: Erwachsene oder Fremde, die Vertrauen aufbauen, nach Alter, Fotos, Treffen oder Geheimhaltung fragen
@@ -20,7 +16,7 @@ Prüfe auf echte Risiken:
 - Betrug, Abzocke, Kettenbriefe mit Drohungen
 - Treffen mit Unbekannten, Weitergabe von Adresse oder Standort
 
-Normale Gespräche unter Freunden, Schimpfwörter im Spaß, Gaming, Schule und Streit ohne Bedrohung sind KEIN Risiko. Sei zurückhaltend mit Warnungen, aber übersieh keine echte Gefahr.
+Normale Gespräche unter Freunden, Schimpfwörter im Spaß, Gaming, Schule und Streit ohne Bedrohung sind KEIN Risiko. Sei zurückhaltend mit Warnungen, aber übersieh keine echte Gefahr. Ein Kontakt, der nicht im Adressbuch steht, ist ein zusätzlicher Hinweis, aber allein kein Risiko. Hinweise wie "[Bild, lokal als sexuell explizit eingestuft]" stammen von einer Bilderkennung auf dem Server der Eltern.
 
 Stufen:
 - keins: nichts Auffälliges
@@ -42,40 +38,40 @@ function chatText(chat, seit = 0) {
   if (text.length > 40000) text = '…\n' + text.slice(-40000)
   const art = chat.gruppe ? 'Gruppenchat' : 'Einzelchat'
   const kontakt = chat.kontakt ? `, Nummer ${chat.kontakt}` : ''
-  return `Chat: ${chat.name || 'Unbekannt'} (${art}${kontakt})\n\n${text}`
+  const buch = !chat.gruppe && chat.imAdressbuch === false ? ', nicht im Adressbuch' : ''
+  return `Chat: ${chat.name || 'Unbekannt'} (${art}${kontakt}${buch})\n\n${text}`
 }
 
-function anfrage(chat, seit) {
-  return {
-    model: config.modell,
-    max_tokens: 500,
-    system: SYSTEM(),
-    messages: [{ role: 'user', content: chatText(chat, seit) }]
-  }
-}
-
-function auswerten(nachricht) {
-  const text = (nachricht?.content || []).filter(b => b.type === 'text').map(b => b.text).join('')
-  const treffer = text.match(/\{[\s\S]*\}/)
-  if (!treffer) throw new Error('Keine JSON-Antwort: ' + text.slice(0, 200))
+function auswerten(text) {
+  const treffer = (text || '').match(/\{[\s\S]*\}/)
+  if (!treffer) throw new Error('Keine JSON-Antwort: ' + String(text).slice(0, 200))
   const daten = JSON.parse(treffer[0])
+  daten.risiko = String(daten.risiko || '').toLowerCase()
   if (!(daten.risiko in RISIKO_STUFE)) daten.risiko = 'niedrig'
   return daten
 }
 
-async function warnen(chatId, ergebnis, quelle) {
-  const chat = puffer.chats[chatId]
+let tagesanalyseLaeuft = false
+
+const TITEL = { hoch: '🚨 Hohes', mittel: '⚠️ Mittleres', niedrig: 'ℹ️ Niedriges' }
+
+export async function warnen(schluessel, ergebnis, quelle) {
+  const chat = puffer.chats[schluessel]
   const stufe = RISIKO_STUFE[ergebnis.risiko]
-  if (stufe === 0) return
+  if (!stufe) return
+  const kind = chat?.kind || schluessel.split('|')[0]
 
   // Gleiche Warnung für denselben Chat innerhalb von 12 Stunden nicht doppelt schicken
   const doppelt = warnungen.find(w =>
-    w.chatId === chatId && w.kategorie === ergebnis.kategorie &&
+    w.schluessel === schluessel && w.kategorie === ergebnis.kategorie &&
     RISIKO_STUFE[w.risiko] >= stufe && Date.now() - w.zeit < 12 * 3600_000)
+  if (doppelt) return
 
   const warnung = {
     zeit: Date.now(),
-    chatId,
+    schluessel,
+    kind,
+    kindName: kindName(kind),
     chat: chat?.name || 'Unbekannt',
     kontakt: chat?.kontakt || '',
     gruppe: !!chat?.gruppe,
@@ -85,36 +81,37 @@ async function warnen(chatId, ergebnis, quelle) {
     tipp: ergebnis.tipp || '',
     quelle
   }
-  if (doppelt) return
+
+  if (config.beweissicherung && ergebnis.risiko === 'hoch' && chat?.nachrichten?.length) {
+    try { warnung.beweisId = beweisSpeichern(warnung, chat) } catch (e) { console.error('Beweissicherung:', e.message) }
+  }
 
   warnungSpeichern(warnung)
   await ereignis('chat_waechter_warnung', warnung)
 
   if (stufe >= RISIKO_STUFE[config.mindest_risiko]) {
-    const titel = `${ergebnis.risiko === 'hoch' ? '🚨 Hohes' : ergebnis.risiko === 'mittel' ? '⚠️ Mittleres' : 'ℹ️ Niedriges'} Risiko: ${warnung.kategorie}`
+    const mehrereKinder = config.kinder.length > 1 ? `${warnung.kindName} · ` : ''
+    const titel = `${TITEL[ergebnis.risiko]} Risiko: ${warnung.kategorie}`
     const wer = warnung.kontakt && !warnung.gruppe ? `${warnung.chat} (${warnung.kontakt})` : warnung.chat
-    const text = `${wer}: ${warnung.zusammenfassung}\nTipp: ${warnung.tipp}`
+    const beweis = warnung.beweisId ? '\nChatauszug wurde gesichert.' : ''
+    const text = `${mehrereKinder}${wer}: ${warnung.zusammenfassung}\nTipp: ${warnung.tipp}${beweis}`
     await benachrichtigen(titel, text, ergebnis.risiko === 'hoch' ? 'kritisch' : 'dringend')
   }
 }
 
 // Sofortanalyse eines einzelnen Chats (nach Treffer im Vorfilter)
-export async function sofortAnalyse(chatId) {
-  const chat = puffer.chats[chatId]
-  if (!chat || !config.anthropic_api_key) return
+export async function sofortAnalyse(schluessel) {
+  const chat = puffer.chats[schluessel]
+  if (!chat || !kiBereit()) return
   const seit = Date.now() - config.speicherdauer_stunden * 3600_000
-  const res = await fetch(`${API}/messages`, {
-    method: 'POST', headers: HEADER(), body: JSON.stringify(anfrage(chat, seit))
-  })
-  if (!res.ok) throw new Error(`Claude-API ${res.status}: ${await res.text()}`)
-  const ergebnis = auswerten(await res.json())
-  console.log(`Sofortanalyse ${chat.name || chatId}: ${ergebnis.risiko}`)
-  await warnen(chatId, ergebnis, 'sofort')
+  const ergebnis = auswerten(await frage(SYSTEM(kindName(chat.kind)), chatText(chat, seit)))
+  console.log(`Sofortanalyse (${kindName(chat.kind)}): ${ergebnis.risiko}`)
+  await warnen(schluessel, ergebnis, 'sofort')
 }
 
-// Tägliche Analyse aller Chats mit neuen Nachrichten, über die Batch-API (halber Preis)
+// Tägliche Analyse aller Chats mit neuen Nachrichten
 export async function tagesanalyseStarten() {
-  if (!config.anthropic_api_key || status.offenerBatch) return
+  if (!kiBereit() || status.offenerBatch || tagesanalyseLaeuft) return
   const seitLetzter = status.letzteTagesanalyseZeit || 0
   const kandidaten = Object.entries(puffer.chats)
     .filter(([, c]) => c.nachrichten.some(n => n.t > seitLetzter))
@@ -128,53 +125,60 @@ export async function tagesanalyseStarten() {
     return
   }
 
-  const zuordnung = {}
-  const requests = kandidaten.map(([chatId, chat], i) => {
-    const customId = `chat_${i}`
-    zuordnung[customId] = chatId
-    // Ganzer Puffer als Zusammenhang, damit auch schleichende Muster sichtbar werden
-    return { custom_id: customId, params: anfrage(chat, 0) }
-  })
+  // Claude: Batch-API zum halben Preis
+  if (kannBatch()) {
+    const zuordnung = {}
+    const anfragen = kandidaten.map(([schluessel, chat], i) => {
+      zuordnung[`chat_${i}`] = schluessel
+      return { custom_id: `chat_${i}`, params: anthropicAnfrage(SYSTEM(kindName(chat.kind)), chatText(chat, 0)) }
+    })
+    const id = await batchStarten(anfragen)
+    status.offenerBatch = { id, zuordnung, gestartet: Date.now() }
+    speichern()
+    console.log(`Tagesanalyse gestartet: ${anfragen.length} Chats (Batch)`)
+    return
+  }
 
-  const res = await fetch(`${API}/messages/batches`, {
-    method: 'POST', headers: HEADER(), body: JSON.stringify({ requests })
-  })
-  if (!res.ok) throw new Error(`Batch-API ${res.status}: ${await res.text()}`)
-  const batch = await res.json()
-  status.offenerBatch = { id: batch.id, zuordnung, gestartet: Date.now() }
-  speichern()
-  console.log(`Tagesanalyse gestartet: ${requests.length} Chats, Batch ${batch.id}`)
+  // Andere Anbieter: nacheinander
+  tagesanalyseLaeuft = true
+  let auffaellig = 0
+  try {
+    for (const [schluessel, chat] of kandidaten) {
+      try {
+        const ergebnis = auswerten(await frage(SYSTEM(kindName(chat.kind)), chatText(chat, 0)))
+        if (RISIKO_STUFE[ergebnis.risiko] > 0) auffaellig++
+        await warnen(schluessel, ergebnis, 'täglich')
+      } catch (e) {
+        console.error('Tagesanalyse Chat:', e.message)
+      }
+      await new Promise(r => setTimeout(r, 1500))
+    }
+  } finally {
+    tagesanalyseLaeuft = false
+    speichern()
+  }
+  console.log(`Tagesanalyse fertig: ${kandidaten.length} Chats geprüft, ${auffaellig} auffällig`)
 }
 
-// Wird regelmäßig aufgerufen, holt fertige Batch-Ergebnisse ab
+// Holt fertige Batch-Ergebnisse ab (nur Claude)
 export async function tagesanalysePruefen() {
   const offen = status.offenerBatch
   if (!offen) return
-  const res = await fetch(`${API}/messages/batches/${offen.id}`, { headers: HEADER() })
-  if (!res.ok) {
-    if (res.status === 404) { delete status.offenerBatch; speichern() }
-    throw new Error(`Batch-Status ${res.status}: ${await res.text()}`)
-  }
-  const batch = await res.json()
-  if (batch.processing_status !== 'ended') return
-
-  const ergebnisRes = await fetch(batch.results_url, { headers: HEADER() })
-  if (!ergebnisRes.ok) throw new Error(`Batch-Ergebnis ${ergebnisRes.status}`)
-  const zeilen = (await ergebnisRes.text()).split('\n').filter(Boolean)
+  const ergebnisse = await batchErgebnis(offen.id)
+  if (ergebnisse === null) return
   let auffaellig = 0
-  for (const zeile of zeilen) {
+  for (const e of ergebnisse) {
+    const schluessel = offen.zuordnung[e.custom_id]
+    if (!schluessel || !e.text) continue
     try {
-      const eintrag = JSON.parse(zeile)
-      const chatId = offen.zuordnung[eintrag.custom_id]
-      if (!chatId || eintrag.result?.type !== 'succeeded') continue
-      const ergebnis = auswerten(eintrag.result.message)
+      const ergebnis = auswerten(e.text)
       if (RISIKO_STUFE[ergebnis.risiko] > 0) auffaellig++
-      await warnen(chatId, ergebnis, 'täglich')
-    } catch (e) {
-      console.error('Batch-Zeile fehlerhaft:', e.message)
+      await warnen(schluessel, ergebnis, 'täglich')
+    } catch (err) {
+      console.error('Batch-Ergebnis fehlerhaft:', err.message)
     }
   }
-  console.log(`Tagesanalyse fertig: ${zeilen.length} Chats geprüft, ${auffaellig} auffällig`)
+  console.log(`Tagesanalyse fertig: ${ergebnisse.length} Chats geprüft, ${auffaellig} auffällig`)
   delete status.offenerBatch
   speichern()
 }

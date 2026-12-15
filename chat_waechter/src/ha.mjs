@@ -21,18 +21,21 @@ async function api(pfad, body) {
 
 // Push-Nachricht über die Home-Assistant-App
 // stufe: 'kritisch' klingelt auch bei Stummschaltung, 'dringend' kommt sofort, sonst normal
-export async function benachrichtigen(titel, text, stufe = 'normal') {
-  const [domain, dienst] = config.benachrichtigung.split('.')
+export async function benachrichtigen(titel, text, stufe = 'normal', extra = {}) {
   const push = { 'interruption-level': stufe === 'kritisch' ? 'critical' : stufe === 'dringend' ? 'time-sensitive' : 'active' }
   if (stufe === 'kritisch') push.sound = { name: 'default', critical: 1, volume: 1.0 }
-  try {
-    await api(`/services/${domain}/${dienst}`, {
-      title: titel,
-      message: text,
-      data: { push, group: 'chat-waechter', url: INGRESS_PFAD }
-    })
-  } catch (e) {
-    console.error('Benachrichtigung fehlgeschlagen:', e.message)
+  if (!config.empfaenger.length) console.log('Kein Empfänger eingetragen, Nachricht nicht verschickt:', titel)
+  for (const empfaenger of config.empfaenger) {
+    const [domain, dienst] = empfaenger.split('.')
+    try {
+      await api(`/services/${domain}/${dienst}`, {
+        title: titel,
+        message: text,
+        data: { push, group: extra.gruppe || 'chat-waechter', url: INGRESS_PFAD, ...(stufe === 'kritisch' ? { ttl: 0, priority: 'high', channel: 'alarm_stream' } : {}) }
+      })
+    } catch (e) {
+      console.error(`Benachrichtigung an ${empfaenger} fehlgeschlagen:`, e.message)
+    }
   }
 }
 
