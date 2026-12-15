@@ -17,7 +17,7 @@ Mit dem Knopf **KI-Verbindung testen** in der Oberfläche prüfst du, ob alles p
 
 ## 2. Kinder und Empfänger
 
-- **Kinder:** ein Eintrag pro Kind, z. B. `name: Lio`. Jedes Kind wird einzeln gekoppelt.
+- **Kinder:** ein Eintrag pro Kind, z. B. `name: Emma`. Jedes Kind wird einzeln gekoppelt.
 - **Empfänger:** die Benachrichtigungsdienste der Eltern, z. B. `notify.mobile_app_iphone_mama`. Du findest sie unter **Entwicklerwerkzeuge → Aktionen**, wenn du `notify.` eintippst.
 
 ## 3. Koppeln
@@ -61,7 +61,7 @@ Alle Extras sind abgeschaltet, bis du sie einschaltest.
 | Entität / Ereignis | Inhalt |
 | --- | --- |
 | `sensor.chat_waechter_verbindung` | `verbunden`, wenn alle Kinder verbunden sind, sonst `getrennt` |
-| `sensor.chat_waechter_<kind>_verbindung` | Verbindung pro Kind, z. B. `sensor.chat_waechter_lio_verbindung` |
+| `sensor.chat_waechter_<kind>_verbindung` | Verbindung pro Kind, z. B. `sensor.chat_waechter_emma_verbindung` |
 | `sensor.chat_waechter_warnungen_heute` | Anzahl der Warnungen heute, die letzte als Attribut |
 | Ereignis `chat_waechter_warnung` | Wird bei jeder Warnung ausgelöst |
 

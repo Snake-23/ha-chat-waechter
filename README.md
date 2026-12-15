@@ -204,7 +204,7 @@ Damit Warnungen mit hohem Risiko auch bei Stummschaltung klingeln: auf deinem iP
 | Entität / Ereignis | Inhalt |
 | --- | --- |
 | `sensor.chat_waechter_verbindung` | `verbunden`, wenn alle Kinder verbunden sind, sonst `getrennt` |
-| `sensor.chat_waechter_<kind>_verbindung` | Verbindung pro Kind, z. B. `sensor.chat_waechter_lio_verbindung` |
+| `sensor.chat_waechter_<kind>_verbindung` | Verbindung pro Kind, z. B. `sensor.chat_waechter_emma_verbindung` |
 | `sensor.chat_waechter_warnungen_heute` | Anzahl der Warnungen heute, die letzte Warnung als Attribut |
 | Ereignis `chat_waechter_warnung` | Wird bei jeder Warnung ausgelöst, ideal für eigene Automationen |
 
